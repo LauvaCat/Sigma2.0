@@ -1,5 +1,7 @@
-/* GLSL for the planets, clouds, rings, atmosphere glow and the star field.
-   Every surface is procedural, so the site needs no texture downloads. */
+/* GLSL for the planets, clouds, rings, atmosphere glow, star field and the
+   lightspeed jump (stretched star streaks plus a radial motion-blur pass).
+   Planets start with a procedural surface and blend to the photo maps once
+   they have loaded, so the page still works if the images never arrive. */
 (function () {
   'use strict';
   var O = (window.ORBITAL = window.ORBITAL || {});
@@ -74,8 +76,10 @@
     'varying vec3 vPosW;',
     'varying float vLocalY;',
     'varying float vScale;',
+    'varying vec2 vUv;',
     'void main(){',
     '  vObj=position;',
+    '  vUv=uv;',
     '  vec4 wp=modelMatrix*vec4(position,1.0);',
     '  vPosW=wp.xyz;',
     '  vNormalW=normalize(mat3(modelMatrix)*normal);',
@@ -106,7 +110,9 @@
     'uniform vec4 uP2;',
     'uniform float uBump;',
     'uniform float uFade;',
-    'varying vec3 vObj;varying vec3 vNormalW;varying vec3 vPosW;varying float vLocalY;varying float vScale;',
+    'uniform sampler2D uMap;uniform sampler2D uMix;',
+    'uniform float uMapMix;uniform float uFlow;uniform float uTexBump;',
+    'varying vec3 vObj;varying vec3 vNormalW;varying vec3 vPosW;varying float vLocalY;varying float vScale;varying vec2 vUv;',
     'const float PI=3.14159265;',
     NOISE,
     SWEEP,
@@ -123,7 +129,10 @@
     '  vec3 p=normalize(vObj);',
     '  vec3 q=p+vec3(uSeed);',
     '  float lat=p.y;',
-    '  vec3 col=uA;float h=0.0;float specMask=0.0;float city=0.0;float wrap=0.06;',
+    '  vec3 col=uA;float h=0.0;float specMask=0.0;float city=0.0;',
+    '  float wrap=uKind==1?0.3:(uKind>=4?0.22:0.06);',
+    /* Procedural surface: drawn until the photo map has faded in. */
+    '  if(uMapMix<0.999){',
     '  if(uKind==0){',
     '    float n=fbm(q*2.4);',
     '    float c1=craters(q*4.0);float c2=craters(q*9.0+7.0);float c3=craters(q*19.0+3.0);',
@@ -141,7 +150,6 @@
     '    col=mix(uD,uA,smoothstep(-0.6,0.25,n));',
     '    col=mix(col,uB,bands*0.55);',
     '    col=mix(col,uC,smoothstep(0.25,0.85,n+0.2*bands)*0.75);',
-    '    wrap=0.3;',
     '  }else if(uKind==2){',
     '    float c=fbm(q*1.5);',
     '    float det=fbm(q*5.5);',
@@ -199,7 +207,25 @@
     '      float s=smoothstep(0.35,0.75,fbm(vec3(r.x*3.0,r.y*16.0,r.z*3.0)+5.0+uSeed));',
     '      col=mix(col,vec3(0.92,0.96,1.0),s*uP2.w*smoothstep(0.1,0.5,abs(lat)));',
     '    }',
-    '    wrap=0.22;',
+    '  }',
+    '  }',
+    /* Photo map. Gas giants get a slow differential flow and a little turbulence
+       so their bands keep moving; Earth also reads ocean gloss and city lights. */
+    '  if(uMapMix>0.001){',
+    '    vec2 uv=vUv;',
+    '    if(uFlow>0.0){',
+    '      float w=snoise(vec3(p.x*2.5,p.y*7.0,p.z*2.5)+vec3(0.0,0.0,uTime*0.05));',
+    '      uv.x+=uFlow*(0.004*sin(uTime*0.12+lat*10.0)+0.0025*w);',
+    '      uv.y+=uFlow*0.0012*w;',
+    '    }',
+    '    vec3 tc=texture2D(uMap,uv).rgb;',
+    '    float th=dot(tc,vec3(0.299,0.587,0.114));',
+    '    float ts=0.0;float tl=0.0;',
+    '    if(uKind==2){vec3 mx=texture2D(uMix,uv).rgb;ts=mx.r;tl=mx.g*mx.g;}',
+    '    col=mix(col,tc,uMapMix);',
+    '    h=mix(h,th*uTexBump,uMapMix);',
+    '    specMask=mix(specMask,ts,uMapMix);',
+    '    city=mix(city,tl*1.3,uMapMix);',
     '  }',
     /* light */
     '  vec3 N0=normalize(vNormalW);',
@@ -243,15 +269,19 @@
 
   var cloudFrag = [
     'uniform float uTime;uniform float uState;uniform float uThumb;uniform float uSweep;uniform float uSeed;uniform float uFade;',
-    'uniform vec3 uLight;',
-    'varying vec3 vObj;varying vec3 vNormalW;varying vec3 vPosW;varying float vLocalY;varying float vScale;',
+    'uniform vec3 uLight;uniform sampler2D uMix;uniform float uMapMix;',
+    'varying vec3 vObj;varying vec3 vNormalW;varying vec3 vPosW;varying float vLocalY;varying float vScale;varying vec2 vUv;',
     NOISE,
     SWEEP,
     'void main(){',
     '  vec3 p=normalize(vObj);',
-    '  float c=fbm(p*2.2+vec3(uSeed,uTime*0.012,0.0));',
-    '  c+=0.5*fbm(p*6.0+c+vec3(0.0,0.0,uTime*0.02));',
-    '  float a=smoothstep(0.12,0.7,c)*(1.0-0.5*smoothstep(0.7,1.0,abs(p.y)));',
+    '  float a=0.0;',
+    '  if(uMapMix<0.999){',
+    '    float c=fbm(p*2.2+vec3(uSeed,uTime*0.012,0.0));',
+    '    c+=0.5*fbm(p*6.0+c+vec3(0.0,0.0,uTime*0.02));',
+    '    a=smoothstep(0.12,0.7,c)*(1.0-0.5*smoothstep(0.7,1.0,abs(p.y)));',
+    '  }',
+    '  if(uMapMix>0.001){a=mix(a,smoothstep(0.06,0.85,texture2D(uMix,vUv).b),uMapMix);}',
     '  float ndl=dot(normalize(vNormalW),normalize(uLight));',
     '  float lk=smoothstep(-0.2,0.45,ndl);',
     '  vec3 col=vec3(1.0)*(0.03+0.97*lk);',
@@ -296,6 +326,7 @@
     'uniform vec3 uA;uniform vec3 uB;uniform vec3 uAccent;uniform vec3 uLight;uniform vec3 uCenter;',
     'uniform float uRadius;uniform float uInner;uniform float uOuter;uniform float uState;uniform float uThumb;',
     'uniform float uSweep;uniform float uOpacity;uniform float uFade;',
+    'uniform sampler2D uRingMap;uniform float uRingMix;',
     'varying float vR;varying vec3 vPosW;varying float vLocalY;',
     NOISE,
     SWEEP,
@@ -308,6 +339,11 @@
     '  dens*=smoothstep(0.012,0.03,abs(r-0.62));',
     '  dens*=mix(0.5,1.0,smoothstep(0.22,0.34,r));',
     '  vec3 col=mix(uB,uA,n);',
+    '  if(uRingMix>0.001){',
+    '    vec4 rt=texture2D(uRingMap,vec2(clamp(r,0.0,1.0),0.5));',
+    '    col=mix(col,rt.rgb*1.15,uRingMix);',
+    '    dens=mix(dens,rt.a*(1.0-smoothstep(0.985,1.0,r)),uRingMix);',
+    '  }',
     '  vec3 L=normalize(uLight);',
     '  vec3 toC=uCenter-vPosW;',
     '  float b=dot(toC,L);',
@@ -340,10 +376,11 @@
   ].join('\n');
 
   var starFrag = [
+    'uniform float uDim;',
     'varying vec3 vC;varying float vA;',
     'void main(){',
     '  float d=length(gl_PointCoord-0.5);',
-    '  gl_FragColor=vec4(vC,smoothstep(0.5,0.05,d)*vA);',
+    '  gl_FragColor=vec4(vC,(1.0-smoothstep(0.05,0.5,d))*vA*uDim);',
     '}'
   ].join('\n');
 
@@ -356,18 +393,97 @@
     '  vec3 p=position;',
     '  p.y=mod(p.y+uTime*(0.04+aSeed*0.07)+5.0,10.0)-5.0;',
     '  vec4 mv=modelViewMatrix*vec4(p,1.0);',
-    '  vA=(0.25+0.5*aSeed)*smoothstep(5.0,3.5,abs(p.y));',
+    '  vA=(0.25+0.5*aSeed)*(1.0-smoothstep(3.5,5.0,abs(p.y)));',
     '  gl_PointSize=min((1.0+aSeed*2.0)*uPR*(9.0/-mv.z),6.0*uPR);',
     '  gl_Position=projectionMatrix*mv;',
     '}'
   ].join('\n');
 
   var moteFrag = [
-    'uniform vec3 uAccent;',
+    'uniform vec3 uAccent;uniform float uDim;',
     'varying float vA;',
     'void main(){',
     '  float d=length(gl_PointCoord-0.5);',
-    '  gl_FragColor=vec4(mix(vec3(1.0),uAccent,0.5),smoothstep(0.5,0.1,d)*vA);',
+    '  gl_FragColor=vec4(mix(vec3(1.0),uAccent,0.5),(1.0-smoothstep(0.1,0.5,d))*vA*uDim);',
+    '}'
+  ].join('\n');
+
+  /* Hyperspace streaks. Each star is a screen-space quad stretched between its
+     head and a tail further down the camera axis, so the streaks radiate from
+     the vanishing point at the centre of the focus box. Lives in camera space. */
+  var warpVert = [
+    'attribute vec2 aCorner;attribute float aRand;',
+    'uniform float uScroll;uniform float uLen;uniform float uStretch;uniform float uWarp;',
+    'uniform vec2 uRes;uniform float uPR;',
+    'varying float vT;varying float vS;varying float vA;varying float vR;',
+    'void main(){',
+    '  float sp=0.65+0.7*aRand;',
+    '  float zh=-uLen+mod(position.z+uScroll*sp,uLen);',
+    '  zh=min(zh,-0.6);',
+    '  float zt=zh-uStretch*sp;',
+    '  vec4 ch=projectionMatrix*modelViewMatrix*vec4(position.xy,zh,1.0);',
+    '  vec4 ct=projectionMatrix*modelViewMatrix*vec4(position.xy,zt,1.0);',
+    '  vec2 sh=ch.xy/ch.w;vec2 st=ct.xy/ct.w;',
+    '  vec2 dpx=(sh-st)*uRes;',
+    '  float len=length(dpx);',
+    '  vec2 dir=len>0.01?dpx/len:normalize(sh+vec2(0.0001,0.0));',
+    '  vec2 nrm=vec2(-dir.y,dir.x);',
+    '  vec4 c=aCorner.x>0.5?ch:ct;',
+    '  float w=(0.55+1.25*aRand*aRand)*uPR;',
+    '  vec2 off=(nrm*aCorner.y+dir*(aCorner.x*2.0-1.0))*w*2.0/uRes;',
+    '  gl_Position=c+vec4(off*c.w,0.0,0.0);',
+    '  vT=aCorner.x;vS=aCorner.y;vR=aRand;',
+    '  float depth=-zh;',
+    '  vA=uWarp*(1.0-smoothstep(uLen*0.6,uLen,depth))*smoothstep(0.6,5.0,depth);',
+    '}'
+  ].join('\n');
+
+  var warpFrag = [
+    'uniform vec3 uAccent;',
+    'varying float vT;varying float vS;varying float vA;varying float vR;',
+    'void main(){',
+    '  float across=1.0-smoothstep(0.15,1.0,abs(vS));',
+    '  float along=pow(vT,1.5);',
+    '  vec3 c=mix(vec3(0.72,0.84,1.0),uAccent,vR*0.65);',
+    '  c=mix(c,vec3(1.0),along*along*0.7);',
+    '  gl_FragColor=vec4(c,across*along*vA);',
+    '}'
+  ].join('\n');
+
+  /* Zoom blur toward the focus centre, used only while the ship is jumping. */
+  var blurVert = [
+    'varying vec2 vUv;',
+    'void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}'
+  ].join('\n');
+
+  var blurFrag = [
+    'uniform sampler2D tSrc;uniform vec2 uCenter;uniform float uAmt;',
+    'varying vec2 vUv;',
+    'void main(){',
+    '  vec2 d=vUv-uCenter;',
+    '  vec4 acc=vec4(0.0);float tot=0.0;',
+    '  for(int i=0;i<14;i++){',
+    '    float f=float(i)/13.0;',
+    '    float w=1.0-0.65*f;',
+    '    acc+=texture2D(tSrc,uCenter+d*(1.0-uAmt*f))*w;',
+    '    tot+=w;',
+    '  }',
+    '  gl_FragColor=acc/tot;',
+    '}'
+  ].join('\n');
+
+  /* Guide rails under the planet line; they fade out with distance. */
+  var railVert = [
+    'varying float vD;',
+    'void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);vD=-mv.z;gl_Position=projectionMatrix*mv;}'
+  ].join('\n');
+
+  var railFrag = [
+    'uniform vec3 uColor;uniform float uOpacity;uniform float uFar;',
+    'varying float vD;',
+    'void main(){',
+    '  float a=uOpacity*(1.0-smoothstep(uFar*0.25,uFar,vD))*smoothstep(0.5,4.0,vD);',
+    '  gl_FragColor=vec4(uColor,a);',
     '}'
   ].join('\n');
 
@@ -381,6 +497,12 @@
     starVert: starVert,
     starFrag: starFrag,
     moteVert: moteVert,
-    moteFrag: moteFrag
+    moteFrag: moteFrag,
+    warpVert: warpVert,
+    warpFrag: warpFrag,
+    blurVert: blurVert,
+    blurFrag: blurFrag,
+    railVert: railVert,
+    railFrag: railFrag
   };
 })();

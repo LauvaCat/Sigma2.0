@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sigma Orbital Index</title>
-<meta name="description" content="A cyberpunk 3D planet selector for the eight planets of the Sol system.">
+<meta name="description" content="A cyberpunk 3D planet selector: jump at lightspeed between the eight planets of the Sol system.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="theme-color" content="#050505">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,7 +29,7 @@
 
 <div class="app" id="app">
   <div class="giant" id="giant" aria-hidden="true"></div>
-  <canvas class="gl" id="gl" role="img" aria-label="3D view of the eight planets on a turning ring, the selected one at the front"></canvas>
+  <canvas class="gl" id="gl" role="img" aria-label="3D view of the selected planet; choosing another one plays a lightspeed jump to it"></canvas>
   <div class="fallback" id="fallback" aria-hidden="true"></div>
 
   <div class="reticle" id="reticle" aria-hidden="true">
@@ -43,10 +43,17 @@
   </div>
   <div class="probe" id="probe" hidden></div>
   <div class="flash" id="flash" aria-hidden="true"></div>
+  <div class="warp-glow" id="warp-glow" aria-hidden="true"></div>
+  <div class="punch" id="punch" aria-hidden="true"></div>
+  <div class="transit" id="transit" aria-hidden="true">
+    <p class="tr-head"><span class="tr-tag">HYPERJUMP</span><b id="tr-route">EARTH → MARS</b></p>
+    <div class="tr-bar"><i id="tr-fill"></i></div>
+    <p class="tr-meta"><span>DIST <b id="tr-dist">0</b> M km</span><span>LIGHT <b id="tr-light">0 s</b></span><span>ETA <b id="tr-eta">0.0</b> s</span></p>
+  </div>
 
   <header class="brand box ui">
     <p class="brand-name">SIGMA<span>//</span>ORBITAL</p>
-    <p class="micro">Planet index of the Sol system <span lang="ja">太陽系</span>. Data: NASA Planetary Fact Sheet; moons as of 2025.</p>
+    <p class="micro">Planet index of the Sol system <span lang="ja">太陽系</span>. Data: NASA Planetary Fact Sheet; moons as of 2025. Maps: <a href="https://www.solarsystemscope.com/textures/" target="_blank" rel="noopener">Solar System Scope</a>, CC BY 4.0.</p>
   </header>
 
   <div class="status ui" aria-hidden="true">
@@ -100,7 +107,7 @@
     </div>
   </section>
 
-  <p class="intro ui">Eight worlds circle one star. Swipe or drag to turn the ring and tap any world to lock on and decode its file. On a keyboard, use the arrows or keys 1–8.</p>
+  <p class="intro ui">Eight worlds on one line out from the Sun, too far apart to see each other. Pick one to jump there at lightspeed; farther worlds take longer. Swipe, scroll or use the arrows and keys 1–8.</p>
 
   <div class="track ui">
     <button class="nav-btn" id="prev" type="button" aria-label="Previous planet">←</button>

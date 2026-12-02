@@ -1,4 +1,5 @@
 /* Planet records. Figures from the NASA Planetary Fact Sheet; moon counts as of 2025.
+   Surface maps in assets/textures: Solar System Scope (solarsystemscope.com), CC BY 4.0.
    Stats are strings so the display keeps the source precision. */
 (function () {
   'use strict';
@@ -32,6 +33,7 @@
       atmo: [['Exosphere: O, Na, H, He, K', 100]],
       visual: {
         kind: 0, seed: 1.3, colors: ['#3d3a38', '#8b857f', '#cfc9c0', '#26231f'],
+        maps: { map: 'mercury.jpg' },
         atmo: '#b9aea4', atmoStrength: 0.1, radius: 0.78, hero: 0.74, spin: 0.05, bump: 0.03,
         tiltX: 0.1, tiltZ: 0
       }
@@ -44,6 +46,7 @@
       atmo: [['CO₂', 96.5], ['N₂', 3.5]],
       visual: {
         kind: 1, seed: 4.7, colors: ['#c99b52', '#e8cf96', '#f8ecc8', '#9a6a33'],
+        maps: { map: 'venus.jpg' }, flow: 1.0,
         atmo: '#ffd38a', atmoStrength: 0.85, radius: 0.96, hero: 0.84, spin: -0.03,
         tiltX: 0.1, tiltZ: 0.05
       }
@@ -56,9 +59,10 @@
       atmo: [['N₂', 78.1], ['O₂', 20.9], ['Ar', 0.9], ['Other', 0.1]],
       visual: {
         kind: 2, seed: 2.2, colors: ['#041a3d', '#0e5a8a', '#2f5a28', '#b49a64'],
+        maps: { map: 'earth_day.jpg', mix: 'earth_mix.jpg' },
         atmo: '#4da6ff', atmoStrength: 1.0, radius: 1.0, hero: 0.86, spin: 0.14, bump: 0.012,
         clouds: true, tiltX: 0.18, tiltZ: 0.41,
-        moons: [{ r: 0.27, dist: 2.35, speed: 0.32, incl: 0.09, colors: grey, seed: 8.1 }]
+        moons: [{ r: 0.27, dist: 2.35, speed: 0.32, incl: 0.09, colors: grey, seed: 8.1, map: 'moon.jpg' }]
       }
     },
     {
@@ -69,6 +73,7 @@
       atmo: [['CO₂', 95.3], ['N₂', 2.6], ['Ar', 1.9], ['Other', 0.2]],
       visual: {
         kind: 3, seed: 6.4, colors: ['#5e2412', '#b0502a', '#dc9363', '#3a1a10'],
+        maps: { map: 'mars.jpg' },
         atmo: '#ff9a6a', atmoStrength: 0.35, radius: 0.86, hero: 0.8, spin: 0.13, bump: 0.02,
         tiltX: 0.15, tiltZ: 0.44,
         moons: [
@@ -86,6 +91,7 @@
       visual: {
         kind: 4, seed: 3.9, colors: ['#dcc7a6', '#a2653c', '#f2ebdf', '#c1440e'],
         p1: [18, 1.5, 1.0, 1], p2: [-0.36, 0.2, 0.075, 0],
+        maps: { map: 'jupiter.jpg' }, flow: 1.0,
         atmo: '#ffd8a8', atmoStrength: 0.45, radius: 1.36, hero: 0.92, spin: 0.2,
         tiltX: 0.12, tiltZ: 0.05,
         moons: [
@@ -105,9 +111,10 @@
       visual: {
         kind: 4, seed: 7.1, colors: ['#e9d7a4', '#c4a060', '#f6eed4', '#b08a4a'],
         p1: [13, 0.7, 0.55, 0], p2: [0, 0, 0, 0],
+        maps: { map: 'saturn.jpg' }, flow: 0.6,
         atmo: '#ffe9b0', atmoStrength: 0.4, radius: 1.18, hero: 0.56, spin: 0.18,
         tiltX: 0.46, tiltZ: 0.3,
-        ring: { inner: 1.24, outer: 2.3, colors: ['#e2cfa2', '#8a7350'] },
+        ring: { inner: 1.13, outer: 2.35, colors: ['#e2cfa2', '#8a7350'], map: 'saturn_ring.png' },
         moons: [
           { r: 0.1, dist: 2.75, speed: 0.28, incl: 0.02, kind: 1, colors: ['#c98a2e', '#e0aa55', '#f0cc85', '#9a5f1c'], seed: 9.2 }
         ]
@@ -122,6 +129,7 @@
       visual: {
         kind: 4, seed: 5.5, colors: ['#a6e2ea', '#86c9d6', '#d4f6f8', '#6fb6c6'],
         p1: [6, 0.3, 0.14, 0], p2: [0, 0, 0, 0],
+        maps: { map: 'uranus.jpg' }, flow: 0.3,
         atmo: '#a4f6ff', atmoStrength: 0.75, radius: 1.04, hero: 0.82, spin: -0.12,
         tiltX: 0.28, tiltZ: 1.71,
         ring: { inner: 1.5, outer: 1.78, colors: ['#9fb3b8', '#4d5d62'], opacity: 0.75 },
@@ -140,6 +148,7 @@
       visual: {
         kind: 4, seed: 8.8, colors: ['#3566d8', '#1d3a96', '#7aa4ff', '#0b1a52'],
         p1: [9, 0.85, 0.45, 2], p2: [-0.34, 0.15, 0.065, 1],
+        maps: { map: 'neptune.jpg' }, flow: 0.8,
         atmo: '#5a86ff', atmoStrength: 0.85, radius: 1.02, hero: 0.84, spin: 0.16,
         tiltX: 0.15, tiltZ: 0.49,
         moons: [

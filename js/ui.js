@@ -1,5 +1,6 @@
 /* Everything around the 3D view: the index list, data file, dials, giant name,
-   reticle and the text effects that decode each record when a planet is selected. */
+   reticle, the jump HUD and the text effects that decode each record when the
+   ship arrives at a planet. */
 (function () {
   'use strict';
   var O = (window.ORBITAL = window.ORBITAL || {});
@@ -135,11 +136,14 @@
       var fs = Math.min((100 * focusBox.w * 0.98) / tw, focusBox.h * 0.46);
       w.style.fontSize = Math.max(40, fs).toFixed(1) + 'px';
     }
-    function setGiant(name) {
+    function clearGiant() {
       Array.prototype.forEach.call(giant.querySelectorAll('.word:not(.out)'), function (old) {
         old.classList.add('out');
         setTimeout(function () { old.remove(); }, 700);
       });
+    }
+    function setGiant(name) {
+      clearGiant();
       var w = el('div', 'word');
       for (var i = 0; i < name.length; i++) {
         var ch = el('span', 'ch', name[i]);
@@ -198,6 +202,39 @@
     var reticle = $('reticle');
     var locked = false;
 
+    /* ---------- jump HUD ---------- */
+    var transit = $('transit'), trRoute = $('tr-route'), trFill = $('tr-fill');
+    var trDist = $('tr-dist'), trLight = $('tr-light'), trEta = $('tr-eta');
+    var glow = $('warp-glow'), punch = $('punch');
+    var lastWarp = 0, styled = { glow: -1 };
+    function fmtTime(sec) {
+      if (sec < 60) return Math.round(sec) + ' s';
+      var m = Math.floor(sec / 60), r = Math.round(sec % 60);
+      if (r === 60) { m += 1; r = 0; }
+      if (m < 60) return m + ' min ' + String(r).padStart(2, '0') + ' s';
+      return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' min';
+    }
+    function mark(i) {
+      listItems.forEach(function (it, k) { it.btn.setAttribute('aria-current', k === i ? 'true' : 'false'); });
+      tickBtns.forEach(function (b, k) { b.setAttribute('aria-current', k === i ? 'true' : 'false'); });
+      var li = listItems[i].btn.parentNode;
+      if (list.scrollWidth > list.clientWidth + 4) {
+        list.scrollTo({ left: li.offsetLeft - list.clientWidth / 2 + li.offsetWidth / 2, behavior: reduced ? 'auto' : 'smooth' });
+      }
+    }
+    /* A jump has started: name the route and light-time, highlight the target. */
+    function depart(from, to, dur, total) {
+      var a = from >= 0 ? planets[from].name.toUpperCase() : 'DEEP SPACE';
+      trRoute.textContent = a + ' \u2192 ' + planets[to].name.toUpperCase();
+      trLight.textContent = fmtTime(O.lightSeconds(total));
+      transit.style.setProperty('--tr', planets[to].accent);
+      app.style.setProperty('--warp-c', planets[to].accent);
+      transit.classList.add('on');
+      app.classList.add('in-transit');
+      clearGiant();
+      mark(to);
+    }
+
     /* ---------- show a planet ---------- */
     function show(i) {
       var p = planets[i];
@@ -233,12 +270,9 @@
       $('cls-desc').textContent = O.CLASSES[p.cls];
       retrigger($('cls-arrow'), 'spin');
 
-      listItems.forEach(function (it, k) { it.btn.setAttribute('aria-current', k === i ? 'true' : 'false'); });
-      tickBtns.forEach(function (b, k) { b.setAttribute('aria-current', k === i ? 'true' : 'false'); });
-      var li = listItems[i].btn.parentNode;
-      if (list.scrollWidth > list.clientWidth + 4) {
-        list.scrollTo({ left: li.offsetLeft - list.clientWidth / 2 + li.offsetWidth / 2, behavior: reduced ? 'auto' : 'smooth' });
-      }
+      mark(i);
+      transit.classList.remove('on');
+      app.classList.remove('in-transit');
 
       $('vol').textContent = String(i + 1).padStart(2, '0');
       barcode(i + 1);
@@ -249,21 +283,37 @@
       locked = false;
     }
 
-    /* Per-frame HUD: reticle size and lock, track marker. */
+    /* Per-frame HUD: reticle size and lock, track marker, jump readouts, warp glow. */
     function frame(h) {
       var rs = Math.max(60, h.pxR * 2.45);
       reticle.style.setProperty('--rs', rs.toFixed(1) + 'px');
       reticle.style.opacity = (h.lock * 0.9).toFixed(3);
       if (h.lock > 0.95 && !locked) { locked = true; retrigger(reticle, 'lock'); }
       if (h.lock < 0.5) locked = false;
-      var w = ((h.rot % N) + N) % N;
-      marker.style.left = (((w + 0.5) / N) * 100).toFixed(3) + '%';
+      marker.style.left = (((h.pos + 0.5) / N) * 100).toFixed(3) + '%';
+
+      if (h.jump) {
+        var j = h.jump;
+        trFill.style.transform = 'scaleX(' + Math.min(1, j.t / j.T).toFixed(4) + ')';
+        trDist.textContent = fmt(j.remain, j.remain < 100 ? 1 : 0);
+        trEta.textContent = Math.max(0, j.T - j.t).toFixed(1);
+      }
+      var w = Math.round(h.warp * 200) / 200;
+      if (w !== styled.glow) {
+        styled.glow = w;
+        glow.style.opacity = (w * 0.85).toFixed(3);
+        giant.style.opacity = (1 - w * 0.94).toFixed(3);
+        giant.style.transform = w > 0 ? 'scale(' + (1 + w * 0.4).toFixed(3) + ')' : '';
+      }
+      if (!reduced && h.warp > 0.55 && lastWarp <= 0.55) retrigger(punch, 'go');
+      lastWarp = h.warp;
     }
 
     function layout(f) {
       focusBox.w = f.w; focusBox.h = f.h;
       app.style.setProperty('--fx', f.x.toFixed(1) + 'px');
       app.style.setProperty('--fy', f.y.toFixed(1) + 'px');
+      app.style.setProperty('--fh', f.h.toFixed(1) + 'px');
       var w = giant.querySelector('.word:not(.out)');
       if (w) fitWord(w);
     }
@@ -286,6 +336,6 @@
       pr.textContent = info.label ? info.label : 'SCAN ' + lat + ' ' + lon;
     }
 
-    return { show: show, frame: frame, layout: layout, setThumbs: setThumbs, probe: probe };
+    return { show: show, depart: depart, frame: frame, layout: layout, setThumbs: setThumbs, probe: probe };
   };
 })();
