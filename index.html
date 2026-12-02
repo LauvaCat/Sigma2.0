@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sigma Orbital Index</title>
+<meta name="description" content="A cyberpunk 3D planet selector for the eight planets of the Sol system.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="theme-color" content="#050505">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,100..900;1,62..125,100..900&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@700&text=%E6%B0%B4%E6%98%9F%E9%87%91%E5%9C%B0%E7%90%83%E7%81%AB%E6%9C%A8%E5%9C%9F%E5%A4%A9%E7%8E%8B%E6%B5%B7%E5%A4%AA%E9%99%BD%E7%B3%BB&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="boot" id="boot" aria-hidden="true">
+  <div class="boot-in">
+    <p class="boot-brand">SIGMA<span>//</span>ORBITAL</p>
+    <ol class="boot-log">
+      <li>Linking Sol survey array</li>
+      <li>Decrypting planetary files 8/8</li>
+      <li>Spinning up render core</li>
+    </ol>
+    <div class="boot-bar"><i></i></div>
+  </div>
+</div>
+
+<div class="app" id="app">
+  <div class="giant" id="giant" aria-hidden="true"></div>
+  <canvas class="gl" id="gl" role="img" aria-label="3D view of the eight planets on a turning ring, the selected one at the front"></canvas>
+  <div class="fallback" id="fallback" aria-hidden="true"></div>
+
+  <div class="reticle" id="reticle" aria-hidden="true">
+    <svg viewBox="-100 -100 200 200">
+      <g class="r-spin"><circle r="97" class="r-dash"/></g>
+      <g class="r-spin2"><path class="r-arc" d="M0 -88 A88 88 0 0 1 62.2 -62.2"/><path class="r-arc" d="M0 88 A88 88 0 0 1 -62.2 62.2"/></g>
+      <g class="r-br"><path d="M-100 -74 V-100 H-74"/><path d="M74 -100 H100 V-74"/><path d="M100 74 V100 H74"/><path d="M-74 100 H-100 V74"/></g>
+      <path class="r-tk" d="M0 -100 V-91 M0 100 V91 M-100 0 H-91 M100 0 H91"/>
+    </svg>
+    <p class="ret-tag"><span>LOCK ▸</span> <b id="ret-name">EARTH</b> <span id="ret-no">03/08</span></p>
+  </div>
+  <div class="probe" id="probe" hidden></div>
+  <div class="flash" id="flash" aria-hidden="true"></div>
+
+  <header class="brand box ui">
+    <p class="brand-name">SIGMA<span>//</span>ORBITAL</p>
+    <p class="micro">Planet index of the Sol system <span lang="ja">太陽系</span>. Data: NASA Planetary Fact Sheet; moons as of 2025.</p>
+  </header>
+
+  <div class="status ui" aria-hidden="true">
+    <span><i class="live"></i>LIVE FEED</span>
+    <span>SYS.CLK <b id="clock">00:00:00</b></span>
+    <span>RENDER <b id="fps">--</b> FPS</span>
+  </div>
+
+  <aside class="cls box ui" aria-label="Planet class">
+    <p class="cls-row"><span id="cls-name">Terrestrial</span><span class="arrow" id="cls-arrow" aria-hidden="true">↗</span></p>
+    <p class="micro" id="cls-desc">Rocky world with a solid surface over a metallic core.</p>
+  </aside>
+
+  <nav class="index ui" aria-label="Planets">
+    <p class="col-label"><span>Index</span><span>08 worlds</span></p>
+    <ol id="list"></ol>
+  </nav>
+
+  <div class="focus" id="focus" aria-hidden="true"></div>
+
+  <section class="panel box ui" id="panel" aria-live="polite" aria-labelledby="p-name">
+    <div class="p-top"><span id="p-code">SOL-03</span><span>Data file</span></div>
+    <h1 class="p-title"><span class="p-name" id="p-name">EARTH</span><span class="p-jp" id="p-jp" lang="ja">地球</span></h1>
+    <p class="p-desc"><span class="ghost" id="p-desc-ghost" aria-hidden="true"></span><span><span id="p-desc"></span><i class="caret" aria-hidden="true"></i></span></p>
+    <dl class="stats" id="stats"></dl>
+    <div class="atmo">
+      <p class="sub">Atmosphere</p>
+      <div class="atmo-bar" id="atmo-bar"></div>
+      <ul class="atmo-key" id="atmo-key"></ul>
+    </div>
+    <div class="dials">
+      <figure class="dial">
+        <svg viewBox="-50 -50 100 100" aria-hidden="true">
+          <circle r="38" class="o-path"/>
+          <circle r="6" class="o-sun"/>
+          <g class="orbiter" id="orbiter"><circle cx="38" r="4.5" class="o-planet"/></g>
+        </svg>
+        <figcaption>Orbit <b id="d-year">365.2 d</b></figcaption>
+      </figure>
+      <figure class="dial">
+        <svg viewBox="-50 -50 100 100" aria-hidden="true">
+          <line x1="-46" x2="46" class="t-ref"/>
+          <g id="tilt-g" class="tilt-g">
+            <line y1="-46" y2="46" class="t-axis"/>
+            <circle r="22" class="t-body"/>
+            <line x1="-22" x2="22" class="t-eq"/>
+          </g>
+        </svg>
+        <figcaption>Axial tilt <b id="d-tilt">23.4°</b></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <p class="intro ui">Eight worlds circle one star. Swipe or drag to turn the ring and tap any world to lock on and decode its file. On a keyboard, use the arrows or keys 1–8.</p>
+
+  <div class="track ui">
+    <button class="nav-btn" id="prev" type="button" aria-label="Previous planet">←</button>
+    <div class="ticks" id="ticks"><i class="marker" id="marker" aria-hidden="true"></i></div>
+    <button class="nav-btn" id="next" type="button" aria-label="Next planet">→</button>
+  </div>
+
+  <div class="vol box ui" aria-hidden="true">
+    <p class="vol-icons">▲ ◉ ■</p>
+    <div class="vol-main"><svg class="barcode" id="barcode" viewBox="0 0 118 26" preserveAspectRatio="none"></svg><b class="vol-num">VOL.<span id="vol">03</span></b></div>
+    <p class="vol-sub"><span>SURVEYED-BY-SIGMA</span><i></i></p>
+  </div>
+
+  <p class="side-date" id="side-date" aria-hidden="true">2077.12.02 — SOL SURVEY</p>
+  <div class="side-hatch" aria-hidden="true"></div>
+</div>
+
+<div class="grain" aria-hidden="true"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
+<script src="js/data.js"></script>
+<script src="js/shaders.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
