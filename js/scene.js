@@ -514,6 +514,7 @@
       var dir = zB < zA ? -1 : 1;
       var swing = !cont && !reduced && side !== -dir;
       var Tt = Math.min(9.8, O.tripSeconds(Math.abs(zB - zA) / KM) + (swing ? 0.9 : 0));
+      if (o.maxT) Tt = Math.min(Tt, o.maxT);
       if (reduced) Tt = 0.7;
       var j = {
         from: from, to: to, routeFrom: o.routeFrom != null ? o.routeFrom : from,
@@ -523,7 +524,7 @@
         sw: swing ? 0.9 : 0,
         arr: Math.min(1.35, Math.max(0.8, 0.3 * Tt)),
         v0: o.v0 || 0, x0: o.x0 || 0, y0: o.y0 || 0,
-        t0: o.t0 || 0, fTo: 0,
+        t0: o.t0 || 0, fTo: 0, f0: o.f0 || 0, ts: o.ts || 0,
         ghost: o.ghost != null ? o.ghost : -1, ghostF: o.ghostF || 0,
         latMax: cont ? 0 : Math.max(2.6, extent(from) * 1.7),
         decoded: false, passed: cont, entered: false
@@ -594,16 +595,24 @@
       var to = J ? J.to : restIdx;
       queues.forEach(function (fn) { fn(i, to); });
     }
+    /* Progress shown in the HUD bar: it never moves backwards when a jump is
+       retargeted or extended, it just has further to go. */
+    function shownFrac(j) {
+      return j.f0 + (1 - j.f0) * clamp((j.t - j.ts) / Math.max(1e-3, j.T - j.ts), 0, 1);
+    }
     /* Still at warp, past the planet we left, and the new target lies further
-       along the line: the jump can simply be extended. */
+       along the line: the jump can simply be extended, as long as the whole
+       trip still lands inside the 10 s budget (at least MIN_LEG for the rest). */
+    var MIN_LEG = 2.2;
     function canExtend(i) {
-      return !reduced && !!J && J.passed && !J.decoded && J.t < J.T - J.arr && (Z[i] - cam.z) * J.dir > 160;
+      return !reduced && !!J && J.passed && !J.decoded && J.t < J.T - J.arr &&
+        J.t0 + J.t <= 9.8 - MIN_LEG && (Z[i] - cam.z) * J.dir > 160;
     }
     function extend(i) {
       begin(makeJourney(-1, i, {
         cont: true, anchorZ: cam.z, v0: sample(J.V, J, J.t), x0: cam.x, y0: cam.y,
         routeFrom: J.routeFrom, total: Math.abs(Z[i] - (J.routeFrom >= 0 ? Z[J.routeFrom] : cam.z)) / KM,
-        t0: J.t0 + J.t, ghost: J.to, ghostF: J.fTo
+        t0: J.t0 + J.t, maxT: 9.8 - (J.t0 + J.t), f0: shownFrac(J), ghost: J.to, ghostF: J.fTo
       }));
     }
     function travel(i) {
@@ -618,7 +627,7 @@
       if (!reduced && !J.cont && J.from >= 0 && i !== J.from && J.t < J.dep - 0.15 && (Z[i] - Z[J.from]) * J.dir > 0) {
         /* Just set off and nothing has moved toward the target yet (the pose
            here depends only on the planet being left): swap in the new one. */
-        var nj = makeJourney(J.from, i);
+        var nj = makeJourney(J.from, i, { f0: shownFrac(J), ts: J.t });
         nj.t = J.t;
         setPending(-1);
         begin(nj);
@@ -828,7 +837,7 @@
       hud.warp = V;
       hud.pos = J ? idxAtZ(mix(J.zA, J.zB, sample(J.P, J, J.t))) : restIdx >= 0 ? restIdx : initial;
       hud.jump = J ? {
-        from: J.routeFrom, to: J.to, t: J.t0 + J.t, T: J.t0 + J.T, total: J.total,
+        from: J.routeFrom, to: J.to, t: J.t, T: J.T, p: shownFrac(J), total: J.total,
         remain: Math.max(0, Math.abs(J.zB - cam.z) - restDist(J.to)) / KM
       } : null;
       if (frameCb) frameCb(hud);

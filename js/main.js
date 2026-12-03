@@ -110,11 +110,19 @@
   }
   focusEl.addEventListener('pointerdown', function (e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (drag) {
+      /* A second finger: this is a pinch, not a swipe. */
+      drag.multi = true;
+      focusEl.classList.remove('dragging');
+      if (scene) scene.nudge(0);
+      return;
+    }
     drag = { id: e.pointerId, x0: e.clientX, moved: false, hist: [{ x: e.clientX, t: performance.now() }] };
     try { focusEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   });
   focusEl.addEventListener('pointermove', function (e) {
     if (drag && e.pointerId === drag.id) {
+      if (drag.multi) return;
       var dx = e.clientX - drag.x0;
       if (!drag.moved && Math.abs(dx) > 8) {
         drag.moved = true;
@@ -134,7 +142,7 @@
     drag = null;
     focusEl.classList.remove('dragging');
     if (scene) scene.nudge(0);
-    if (!d.moved || cancelled) return;
+    if (!d.moved || cancelled || d.multi) return;
     var dx = e.clientX - d.x0;
     var a = d.hist[0], b = d.hist[d.hist.length - 1];
     var v = b.t - a.t > 0 ? (b.x - a.x) / (b.t - a.t) : 0;
@@ -180,9 +188,12 @@
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     var k = e.key, desk = desktopMQ.matches;
     var t = e.target;
-    if (t && t.closest && t.closest('#panel') && /^(Arrow(Up|Down)|Home|End|PageUp|PageDown| )$/.test(k)) return;
-    /* Holding a key would otherwise step through the whole ring. */
-    if (e.repeat && /^(Arrow|Home$|End$)/.test(k)) { e.preventDefault(); return; }
+    /* Arrows scroll the data panel when it has focus and something to scroll. */
+    if (t && t.closest && t.closest('#panel') && panel.scrollHeight > panel.clientHeight + 2 &&
+        /^(Arrow(Up|Down)|Home|End|PageUp|PageDown| )$/.test(k)) return;
+    /* Holding a step key would otherwise run through the whole ring; other keys keep their repeat. */
+    var stepKey = k === 'ArrowRight' || k === 'ArrowLeft' || (desk && /^(ArrowUp|ArrowDown|Home|End)$/.test(k));
+    if (e.repeat && stepKey) { e.preventDefault(); return; }
     if (k === 'ArrowRight' || (desk && k === 'ArrowDown')) { e.preventDefault(); step(1); }
     else if (k === 'ArrowLeft' || (desk && k === 'ArrowUp')) { e.preventDefault(); step(-1); }
     else if (/^[1-8]$/.test(k)) select(+k - 1);

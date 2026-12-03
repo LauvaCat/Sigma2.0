@@ -321,7 +321,7 @@
 
       if (h.jump) {
         var j = h.jump;
-        trFill.style.transform = 'scaleX(' + Math.min(1, j.t / j.T).toFixed(4) + ')';
+        trFill.style.transform = 'scaleX(' + Math.min(1, j.p != null ? j.p : j.t / j.T).toFixed(4) + ')';
         trDist.textContent = fmt(j.remain, j.remain < 100 ? 1 : 0);
         trEta.textContent = Math.max(0, j.T - j.t).toFixed(1);
       }
