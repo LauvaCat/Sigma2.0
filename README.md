@@ -6,10 +6,16 @@ The planets sit in order on one straight line out from the Sun, spaced by their 
 
 1. The current planet drops back to a wireframe hologram and the camera pulls back. If the target lies behind you, the camera first swings round the planet.
 2. The stars stretch into streaks, a radial motion blur kicks in, and the planet you are leaving whips past.
-3. The target appears as a dot at the vanishing point and swells as the ship drops out of warp.
+3. The target appears as a dot at the vanishing point and swells as the ship drops out of warp. It only shows up after the camera has passed the planet it left, so no planet is ever visible from another one.
 4. A scan line decodes the target from hologram to its photographic surface, and its data file decodes alongside: the name glitches in behind the planet, figures count up, bars fill, and the orbit and axial-tilt dials move to the new values.
 
 A HUD shows the route, the distance left, how long light takes to cover it, and a countdown.
+
+Picking another planet mid-jump:
+
+- Right after setting off, a planet further along the same direction simply replaces the target.
+- At warp, a planet further along the line stretches the jump to it.
+- Anything else is queued. The HUD shows it (`EARTH → MARS ▸ JUPITER`) and the next jump starts on arrival.
 
 Trip time follows the real distance between the two planets and is always under 10 seconds. It is `1.8 + 7.2 × √(distance ÷ 4,457 million km)` seconds, plus 0.9 s when the camera has to swing round, capped at 9.8 s:
 
@@ -68,7 +74,9 @@ Each planet starts with a procedural surface (noise in the fragment shader) and 
 
 The sizes on screen are not to scale. Each selected planet is framed to fill the view.
 
-When the browser asks for reduced motion, jumps become a half-second cross-fade with no streaks or blur, and the scan, glitch and count-up animations are shortened or switched off.
+When the browser asks for reduced motion, jumps become a 0.7-second cross-fade with no streaks or blur, and the scan, glitch, spin and count-up animations are shortened or switched off.
+
+Screen readers hear one short message when a jump starts and one when a planet arrives; the animated data file itself is not a live region.
 
 ## Data
 

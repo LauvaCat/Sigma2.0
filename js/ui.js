@@ -207,6 +207,15 @@
     var trDist = $('tr-dist'), trLight = $('tr-light'), trEta = $('tr-eta');
     var glow = $('warp-glow'), punch = $('punch');
     var lastWarp = 0, styled = { glow: -1 };
+    var routeBase = '', queued = -1;
+    /* Screen readers hear one plain sentence per departure and arrival; the
+       animated panel itself is not a live region. */
+    var srStatus = $('sr-status');
+    function announce(text) {
+      if (!srStatus) return;
+      srStatus.textContent = '';
+      setTimeout(function () { srStatus.textContent = text; }, 60);
+    }
     function fmtTime(sec) {
       if (sec < 60) return Math.round(sec) + ' s';
       var m = Math.floor(sec / 60), r = Math.round(sec % 60);
@@ -225,7 +234,9 @@
     /* A jump has started: name the route and light-time, highlight the target. */
     function depart(from, to, dur, total) {
       var a = from >= 0 ? planets[from].name.toUpperCase() : 'DEEP SPACE';
-      trRoute.textContent = a + ' \u2192 ' + planets[to].name.toUpperCase();
+      routeBase = a + ' \u2192 ' + planets[to].name.toUpperCase();
+      trRoute.textContent = routeBase;
+      queued = -1;
       trLight.textContent = fmtTime(O.lightSeconds(total));
       transit.style.setProperty('--tr', planets[to].accent);
       app.style.setProperty('--warp-c', planets[to].accent);
@@ -233,6 +244,19 @@
       app.classList.add('in-transit');
       clearGiant();
       mark(to);
+      announce('Jumping to ' + planets[to].name + ', ' + dur.toFixed(1) + ' seconds.');
+    }
+    /* A planet picked mid-jump that has to wait for this jump to finish. */
+    function queue(i, to) {
+      queued = i;
+      if (i >= 0) {
+        trRoute.textContent = routeBase + ' \u25B8 ' + planets[i].name.toUpperCase();
+        mark(i);
+        announce('Next: ' + planets[i].name + ', after this jump.');
+      } else {
+        trRoute.textContent = routeBase;
+        if (to >= 0) mark(to);
+      }
     }
 
     /* ---------- show a planet ---------- */
@@ -240,6 +264,8 @@
       var p = planets[i];
       var prev = current;
       current = i;
+      app.classList.remove('pre');
+      announce(p.name + '. ' + p.cls + '. ' + p.blurb);
       root.style.setProperty('--accent', p.accent);
       setGiant(p.name.toUpperCase());
 
@@ -270,13 +296,14 @@
       $('cls-desc').textContent = O.CLASSES[p.cls];
       retrigger($('cls-arrow'), 'spin');
 
-      mark(i);
+      mark(queued >= 0 ? queued : i);
+      marker.style.left = (((i + 0.5) / N) * 100).toFixed(3) + '%';
       transit.classList.remove('on');
       app.classList.remove('in-transit');
 
       $('vol').textContent = String(i + 1).padStart(2, '0');
       barcode(i + 1);
-      retrigger($('barcode'), 'go');
+      if (!reduced) retrigger($('barcode'), 'go');
       $('ret-name').textContent = p.name.toUpperCase();
       $('ret-no').textContent = String(i + 1).padStart(2, '0') + '/' + String(N).padStart(2, '0');
       if (!reduced) retrigger($('flash'), 'go');
@@ -288,7 +315,7 @@
       var rs = Math.max(60, h.pxR * 2.45);
       reticle.style.setProperty('--rs', rs.toFixed(1) + 'px');
       reticle.style.opacity = (h.lock * 0.9).toFixed(3);
-      if (h.lock > 0.95 && !locked) { locked = true; retrigger(reticle, 'lock'); }
+      if (h.lock > 0.95 && !locked) { locked = true; if (!reduced) retrigger(reticle, 'lock'); }
       if (h.lock < 0.5) locked = false;
       marker.style.left = (((h.pos + 0.5) / N) * 100).toFixed(3) + '%';
 
@@ -336,6 +363,6 @@
       pr.textContent = info.label ? info.label : 'SCAN ' + lat + ' ' + lon;
     }
 
-    return { show: show, depart: depart, frame: frame, layout: layout, setThumbs: setThumbs, probe: probe };
+    return { show: show, depart: depart, queue: queue, frame: frame, layout: layout, setThumbs: setThumbs, probe: probe };
   };
 })();

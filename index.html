@@ -27,7 +27,7 @@
   </div>
 </div>
 
-<div class="app" id="app">
+<div class="app pre" id="app">
   <div class="giant" id="giant" aria-hidden="true"></div>
   <canvas class="gl" id="gl" role="img" aria-label="3D view of the selected planet; choosing another one plays a lightspeed jump to it"></canvas>
   <div class="fallback" id="fallback" aria-hidden="true"></div>
@@ -74,7 +74,7 @@
 
   <div class="focus" id="focus" aria-hidden="true"></div>
 
-  <section class="panel box ui" id="panel" aria-live="polite" aria-labelledby="p-name">
+  <section class="panel box ui" id="panel" tabindex="0" aria-labelledby="p-name">
     <div class="p-top"><span id="p-code">SOL-03</span><span>Data file</span></div>
     <h1 class="p-title"><span class="p-name" id="p-name">EARTH</span><span class="p-jp" id="p-jp" lang="ja">地球</span></h1>
     <p class="p-desc"><span class="ghost" id="p-desc-ghost" aria-hidden="true"></span><span><span id="p-desc"></span><i class="caret" aria-hidden="true"></i></span></p>
@@ -125,6 +125,7 @@
   <div class="side-hatch" aria-hidden="true"></div>
 </div>
 
+<p class="sr-only" id="sr-status" role="status" aria-live="polite"></p>
 <div class="grain" aria-hidden="true"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>

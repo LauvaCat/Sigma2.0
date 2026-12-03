@@ -52,7 +52,8 @@
     var Z = planets.map(function (p) { return -p.num.distance * KM; });
 
     var scene = new T.Scene();
-    var camera = new T.PerspectiveCamera(FOV, 1, 0.1, 900);
+    var FAR = 900;
+    var camera = new T.PerspectiveCamera(FOV, 1, 0.1, FAR);
     scene.add(camera);
     var uTime = { value: 0 };
     var uLight = { value: new T.Vector3(-0.72, 0.34, 0.6).normalize() };
@@ -214,6 +215,16 @@
         side: T.BackSide,
         blending: T.AdditiveBlending
       });
+      if (thumb) {
+        /* Thumbnails are read back from a transparent target: add colour as
+           usual but blend alpha normally, so un-premultiplying keeps the hue. */
+        am.blending = T.CustomBlending;
+        am.blendEquation = T.AddEquation;
+        am.blendSrc = T.SrcAlphaFactor;
+        am.blendDst = T.OneFactor;
+        am.blendSrcAlpha = T.OneFactor;
+        am.blendDstAlpha = T.OneMinusSrcAlphaFactor;
+      }
       var atmo = new T.Mesh(sphereGeo, am);
       atmo.scale.setScalar(shell);
       atmo.renderOrder = 2;
@@ -440,7 +451,8 @@
     var fill = 0.8;
     var par = { x: 0, y: 0, tx: 0, ty: 0 };
     var nudge = { x: 0, t: 0 };
-    var listeners = [], departs = [], frameCb = null;
+    var listeners = [], departs = [], queues = [], frameCb = null;
+    var upQ = [];          /* loaded photo maps waiting for a quiet frame to reach the GPU */
     var hud = { pxR: 0, lock: 0, pos: initial, fps: 60, warp: 0, jump: null };
     var tmp = new T.Vector3(), tmp2 = new T.Vector3(), look = new T.Vector3();
     var ray = new T.Raycaster();
@@ -511,6 +523,8 @@
         sw: swing ? 0.9 : 0,
         arr: Math.min(1.35, Math.max(0.8, 0.3 * Tt)),
         v0: o.v0 || 0, x0: o.x0 || 0, y0: o.y0 || 0,
+        t0: o.t0 || 0, fTo: 0,
+        ghost: o.ghost != null ? o.ghost : -1, ghostF: o.ghostF || 0,
         latMax: cont ? 0 : Math.max(2.6, extent(from) * 1.7),
         decoded: false, passed: cont, entered: false
       };
@@ -574,6 +588,24 @@
       return sample(j.V, j, t);
     }
 
+    function setPending(i) {
+      if (i === pending) return;
+      pending = i;
+      var to = J ? J.to : restIdx;
+      queues.forEach(function (fn) { fn(i, to); });
+    }
+    /* Still at warp, past the planet we left, and the new target lies further
+       along the line: the jump can simply be extended. */
+    function canExtend(i) {
+      return !reduced && !!J && J.passed && !J.decoded && J.t < J.T - J.arr && (Z[i] - cam.z) * J.dir > 160;
+    }
+    function extend(i) {
+      begin(makeJourney(-1, i, {
+        cont: true, anchorZ: cam.z, v0: sample(J.V, J, J.t), x0: cam.x, y0: cam.y,
+        routeFrom: J.routeFrom, total: Math.abs(Z[i] - (J.routeFrom >= 0 ? Z[J.routeFrom] : cam.z)) / KM,
+        t0: J.t0 + J.t, ghost: J.to, ghostF: J.fTo
+      }));
+    }
     function travel(i) {
       i = wrap(i);
       if (restIdx < 0 && !J) { arrive(i); return; }
@@ -581,18 +613,18 @@
         if (i !== restIdx) begin(makeJourney(restIdx, i));
         return;
       }
-      if (i === J.to) { pending = -1; return; }
-      var ahead = (Z[i] - cam.z) * J.dir > 160;
-      if (!reduced && J.passed && !J.decoded && J.t < J.T - J.arr && ahead) {
-        /* Still at warp and the new target lies further along: extend the jump. */
-        pending = -1;
-        begin(makeJourney(-1, i, {
-          cont: true, anchorZ: cam.z, v0: sample(J.V, J, J.t), x0: cam.x, y0: cam.y,
-          routeFrom: J.routeFrom, total: Math.abs(Z[i] - (J.routeFrom >= 0 ? Z[J.routeFrom] : cam.z)) / KM
-        }));
+      if (i === J.to) { setPending(-1); return; }
+      if (canExtend(i)) { setPending(-1); extend(i); return; }
+      if (!reduced && !J.cont && J.from >= 0 && i !== J.from && J.t < J.dep - 0.15 && (Z[i] - Z[J.from]) * J.dir > 0) {
+        /* Just set off and nothing has moved toward the target yet (the pose
+           here depends only on the planet being left): swap in the new one. */
+        var nj = makeJourney(J.from, i);
+        nj.t = J.t;
+        setPending(-1);
+        begin(nj);
         return;
       }
-      pending = i === J.to ? -1 : i;
+      setPending(i);
     }
     function destination() { return pending >= 0 ? pending : J ? J.to : restIdx >= 0 ? restIdx : initial; }
 
@@ -627,13 +659,29 @@
       last = now;
       frames++; fpsT += dt;
       if (fpsT >= 1) { hud.fps = Math.round(frames / fpsT); frames = 0; fpsT = 0; }
-      if (paused) return;
+      /* Off screen, stop drawing at rest, but let a jump run to the end so
+         the data file still decodes. */
+      if (paused && !J && pending < 0) return;
       uTime.value += dt;
+
+      /* One photo map per frame goes to the GPU, never in the middle of a jump
+         unless the jump's target needs it, so uploads don't stall the warp. */
+      if (upQ.length && renderer.initTexture) {
+        var uq = -1;
+        for (var u = 0; u < upQ.length; u++) if (!J || upQ[u].p === J.to) { uq = u; break; }
+        if (uq >= 0) renderer.initTexture(upQ.splice(uq, 1)[0].t);
+      }
 
       /* ---- advance the jump ---- */
       var V = 0;
       var fades = [];
       for (var f = 0; f < N; f++) fades[f] = 0;
+      if (J && pending >= 0 && canExtend(pending)) {
+        /* A target queued before we passed the planet we left can now extend the jump. */
+        var pq = pending;
+        setPending(-1);
+        extend(pq);
+      }
       if (J) {
         /* The jump clock runs on real time so a trip ends on schedule even
            when frames drop; only a long stall (tab hidden) is clipped. */
@@ -646,8 +694,18 @@
           else fades[J.to] = (J.t - half) / half;
         } else {
           if (J.from >= 0 && !J.cont) fades[J.from] = 1 - sstep(8, 30, J.s);
+          /* The target shows up as a dot near the far plane and swells; its
+             rise is rate-limited so it never pops in. */
           var dB = Math.abs(J.zB - cam.z);
-          if (J.passed || J.cont) fades[J.to] = Math.max(fades[J.to], sstep(160, 100, dB));
+          var want = J.passed || J.cont ? sstep(FAR - 20, FAR * 0.5, dB) : 0;
+          J.fTo = Math.min(want, J.fTo + dt * 3);
+          fades[J.to] = Math.max(fades[J.to], J.fTo);
+          if (J.ghost >= 0 && J.ghost !== J.to) {
+            /* The target of a jump that was just extended dissolves instead of vanishing. */
+            J.ghostF = Math.max(0, J.ghostF - dt * 5);
+            var eg = extent(J.ghost);
+            fades[J.ghost] = Math.max(fades[J.ghost], J.ghostF * sstep(eg * 1.5, eg * 5, Math.abs(Z[J.ghost] - cam.z)));
+          }
         }
         if (!J.entered && V > 0.6) { J.entered = true; }
         if (!J.decoded && J.t >= (reduced ? J.T * 0.5 : J.T - 0.4)) {
@@ -662,7 +720,7 @@
           J = null;
           if (pending >= 0) {
             var p = pending;
-            pending = -1;
+            setPending(-1);
             if (p !== restIdx) begin(makeJourney(restIdx, p));
           }
         }
@@ -770,7 +828,7 @@
       hud.warp = V;
       hud.pos = J ? idxAtZ(mix(J.zA, J.zB, sample(J.P, J, J.t))) : restIdx >= 0 ? restIdx : initial;
       hud.jump = J ? {
-        from: J.routeFrom, to: J.to, t: J.t, T: J.T, total: J.total,
+        from: J.routeFrom, to: J.to, t: J.t0 + J.t, T: J.t0 + J.T, total: J.total,
         remain: Math.max(0, Math.abs(J.zB - cam.z) - restDist(J.to)) / KM
       } : null;
       if (frameCb) frameCb(hud);
@@ -795,12 +853,13 @@
     var loader = new T.TextureLoader();
     var texBase = 'assets/textures/';
     var texQueue = [], texBusy = false, texCb = null, texReported = false, firstIdx = -1, firstCb = null;
-    function loadInto(name, uni, ring, done) {
+    function loadInto(name, uni, ring, idx, done) {
       loader.load(texBase + name, function (t) {
         t.anisotropy = maxAniso;
         if (!ring) t.wrapS = T.RepeatWrapping;
         t.needsUpdate = true;
         uni.value = t;
+        upQ.push({ t: t, p: idx });
         done(true);
       }, undefined, function () { done(false); });
     }
@@ -810,12 +869,12 @@
       var jobs = [];
       var ok = { map: false, mix: !(v.maps && v.maps.mix) };
       if (v.maps) {
-        jobs.push(function (k) { loadInto(v.maps.map, st.surf.map, false, function (r) { ok.map = r; k(); }); });
-        if (v.maps.mix) jobs.push(function (k) { loadInto(v.maps.mix, st.surf.mix, false, function (r) { ok.mix = r; k(); }); });
+        jobs.push(function (k) { loadInto(v.maps.map, st.surf.map, false, i, function (r) { ok.map = r; k(); }); });
+        if (v.maps.mix) jobs.push(function (k) { loadInto(v.maps.mix, st.surf.mix, false, i, function (r) { ok.mix = r; k(); }); });
       }
-      if (st.ring) jobs.push(function (k) { loadInto(v.ring.map, st.ring.map, true, function (r) { if (r) st.ring.target = 1; k(); }); });
+      if (st.ring) jobs.push(function (k) { loadInto(v.ring.map, st.ring.map, true, i, function (r) { if (r) st.ring.target = 1; k(); }); });
       st.moons.forEach(function (ms, mk) {
-        if (ms) jobs.push(function (k) { loadInto(v.moons[mk].map, ms.map, false, function (r) { if (r) ms.target = 1; k(); }); });
+        if (ms) jobs.push(function (k) { loadInto(v.moons[mk].map, ms.map, false, i, function (r) { if (r) ms.target = 1; k(); }); });
       });
       var left = jobs.length;
       function fin() {
@@ -856,6 +915,8 @@
       resize: resize,
       onChange: function (fn) { listeners.push(fn); },
       onDepart: function (fn) { departs.push(fn); },
+      /* A target queued behind the current jump (-1 when the queue clears). */
+      onQueue: function (fn) { queues.push(fn); },
       onFrame: function (fn) { frameCb = fn; },
       getActive: function () { return active; },
       getDestination: destination,
@@ -912,7 +973,9 @@
         var keep = uLight.value.clone();
         uLight.value.set(-0.72, 0.34, 0.6).normalize();
         var urls = planets.map(function (p, i) {
-          allSlots(i).forEach(function (sl) { sl.amount.value = sl.target; });
+          var slots = allSlots(i);
+          var saved = slots.map(function (sl) { return sl.amount.value; });
+          slots.forEach(function (sl) { sl.amount.value = sl.target; });
           var n = buildPlanet(p, i, true);
           n.body.rotation.y += 1.2;
           if (n.clouds) n.clouds.rotation.y = n.body.rotation.y;
@@ -926,6 +989,7 @@
           renderer.clear();
           renderer.render(sc, cm);
           renderer.readRenderTargetPixels(rt, 0, 0, px, px, buf);
+          slots.forEach(function (sl, k) { sl.amount.value = saved[k]; });
           for (var y = 0; y < px; y++) {
             for (var x = 0; x < px; x++) {
               var si = ((px - 1 - y) * px + x) * 4, di = (y * px + x) * 4, a = buf[si + 3];

@@ -23,6 +23,7 @@
   }
   var initial = indexFromHash();
   if (initial < 0) initial = 2;
+  var bootTarget = initial;   /* follows hash edits made during the boot screen */
 
   var scene = null;
   try {
@@ -61,6 +62,7 @@
   if (scene) {
     scene.onChange(function (i) { apply(i); });
     scene.onDepart(function (from, to, dur, total) { ui.depart(from, to, dur, total); });
+    scene.onQueue(function (i, to) { ui.queue(i, to); });
     scene.onFrame(function (h) { lastHud = h; ui.frame(h); });
   } else {
     app.classList.add('no-gl');
@@ -88,7 +90,7 @@
 
   if (scene && 'IntersectionObserver' in window) {
     var io = new IntersectionObserver(function (entries) {
-      scene.setPaused(!entries[0].isIntersecting);
+      scene.setPaused(!entries[entries.length - 1].isIntersecting);
     });
     io.observe(canvas);
   }
@@ -100,13 +102,14 @@
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
   function hover(e) {
+    if (!scene) return;
     var p = local(e);
     var info = scene.probe(p.x, p.y);
     focusEl.style.cursor = info ? 'crosshair' : '';
     ui.probe(info, p.x, p.y);
   }
   focusEl.addEventListener('pointerdown', function (e) {
-    if (!scene || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     drag = { id: e.pointerId, x0: e.clientX, moved: false, hist: [{ x: e.clientX, t: performance.now() }] };
     try { focusEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   });
@@ -118,7 +121,7 @@
         focusEl.classList.add('dragging');
         ui.probe(null);
       }
-      if (drag.moved) scene.nudge(Math.tanh(dx / Math.max(200, app.clientWidth * 0.45)) * 0.5);
+      if (drag.moved && scene) scene.nudge(Math.tanh(dx / Math.max(200, app.clientWidth * 0.45)) * 0.5);
       drag.hist.push({ x: e.clientX, t: performance.now() });
       if (drag.hist.length > 6) drag.hist.shift();
       return;
@@ -130,7 +133,7 @@
     var d = drag;
     drag = null;
     focusEl.classList.remove('dragging');
-    scene.nudge(0);
+    if (scene) scene.nudge(0);
     if (!d.moved || cancelled) return;
     var dx = e.clientX - d.x0;
     var a = d.hist[0], b = d.hist[d.hist.length - 1];
@@ -154,7 +157,7 @@
      from the wheel are at least 600 ms apart. */
   var wAcc = 0, wPrev = 0, wArmed = true, wStep = -1e9;
   window.addEventListener('wheel', function (e) {
-    if (!desktopMQ.matches) return;
+    if (e.ctrlKey || !desktopMQ.matches) return;
     var t = e.target;
     if (t.closest) {
       if (t.closest('#panel') && panel.scrollHeight > panel.clientHeight + 2) return;
@@ -176,6 +179,10 @@
   window.addEventListener('keydown', function (e) {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     var k = e.key, desk = desktopMQ.matches;
+    var t = e.target;
+    if (t && t.closest && t.closest('#panel') && /^(Arrow(Up|Down)|Home|End|PageUp|PageDown| )$/.test(k)) return;
+    /* Holding a key would otherwise step through the whole ring. */
+    if (e.repeat && /^(Arrow|Home$|End$)/.test(k)) { e.preventDefault(); return; }
     if (k === 'ArrowRight' || (desk && k === 'ArrowDown')) { e.preventDefault(); step(1); }
     else if (k === 'ArrowLeft' || (desk && k === 'ArrowUp')) { e.preventDefault(); step(-1); }
     else if (/^[1-8]$/.test(k)) select(+k - 1);
@@ -186,7 +193,10 @@
   document.getElementById('next').addEventListener('click', function () { step(1); });
   window.addEventListener('hashchange', function () {
     var i = indexFromHash();
-    if (i >= 0 && i !== current) select(i);
+    if (i < 0) return;
+    if (!booted) { bootTarget = i; return; }
+    var dest = scene ? scene.getDestination() : current;
+    if (i !== dest) select(i);
   });
 
   /* ---------- status bar ---------- */
@@ -210,16 +220,24 @@
     if (!scene) return;
     try { ui.setThumbs(scene.thumbnails(112)); } catch (e) { /* keep gradient placeholders */ }
   }
+  /* Re-rendering the thumbnails costs a frame or two: wait until no jump is running. */
+  function thumbsIdle() {
+    if (scene && scene.isJumping()) { setTimeout(thumbsIdle, 500); return; }
+    thumbs();
+  }
   var firstMaps = new Promise(function (res) {
     if (!scene) { res(); return; }
     scene.start();
     scene.loadTextures('assets/textures/', initial, function () {
-      if (booted) thumbs();
+      if (booted) setTimeout(thumbsIdle, 300);
     }, res);
     setTimeout(res, 3500);
   });
   var fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
   var fontWait = Promise.race([fontsReady, new Promise(function (res) { setTimeout(res, 2500); })]);
+  /* Boot only waits 2.5 s for the fonts; if they arrive later, refit the layout. */
+  fontsReady.then(function () { layout(); });
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', function () { layout(); });
   Promise.all([fontWait, firstMaps]).then(function () {
     layout();
     thumbs();
@@ -227,7 +245,7 @@
     setTimeout(function () {
       booted = true;
       boot.classList.add('done');
-      if (scene) scene.arrive(initial); else apply(initial);
+      if (scene) scene.arrive(bootTarget); else apply(bootTarget);
       setTimeout(function () { if (boot.parentNode) boot.parentNode.removeChild(boot); }, 800);
     }, wait);
   });
